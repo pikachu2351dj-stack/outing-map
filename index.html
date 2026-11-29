@@ -157,7 +157,8 @@ aside .ref{padding:0 16px 12px;color:var(--muted);font-size:12px;border-bottom:1
 <script>
 // ▼▼▼ 여기에 카카오 JavaScript 키를 붙여 넣으세요 ▼▼▼
 const KAKAO_JS_KEY = "b3aaf1b2bd799bedb26ac1f77ae44a7f";
-const KAKAO_REST_KEY = "d8bcf0d098eb669239be808eb67fcb79";  // 도보 길찾기용 REST API 키
+const KAKAO_REST_KEY = "";  // 도보 길찾기용 REST API 키 (중계 서버를 쓰면 비워 두세요)
+const ROUTE_PROXY = "https://outing-route.pikachu2351dj.workers.dev";  // 도보 길찾기 중계 서버 주소 (예: https://outing-route.이름.workers.dev)
 // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 (function(){
@@ -291,23 +292,23 @@ function drawRoute(){removeLines();if(!map||!RT.res)return;const path=RT.res.pts
   const bd=new K.LatLngBounds();path.forEach(p=>bd.extend(p));map.setBounds(bd,60,60,60,60);
   if(gpsId!==null){gpsFollow=false;gpsBtn();}}
 async function fetchRoute(o,type){
-  if(!KAKAO_REST_KEY||KAKAO_REST_KEY.startsWith("여기에")){RT.o=o;RT.res=null;RT.err="REST API 키가 없어 길찾기를 할 수 없습니다. 카카오맵에서 열기를 이용해 주세요.";renderDetail(o,type);return;}
+  if(!ROUTE_PROXY&&(!KAKAO_REST_KEY||KAKAO_REST_KEY.startsWith("여기에"))){RT.o=o;RT.res=null;RT.err="REST API 키가 없어 길찾기를 할 수 없습니다. 카카오맵에서 열기를 이용해 주세요.";renderDetail(o,type);return;}
   removeLines();RT.o=o;RT.busy=true;RT.err="";RT.res=null;renderDetail(o,type);
   const from={lat:S.me.lat,lng:S.me.lng},mode=RT.mode,label={BROAD_FIRST:"큰길 우선",SHORTEST:"최단 거리",ACCESSIBLE:"계단 회피"}[mode];
   const q=new URLSearchParams({start_x:from.lng,start_y:from.lat,end_x:o.lng,end_y:o.lat,route_mode:mode,s_name:"내 위치",e_name:String(o.n).slice(0,30)});
   try{
-    const res=await fetch("https://dapi.kakao.com/v2/routing/walk?"+q.toString(),{headers:{Authorization:"KakaoAK "+KAKAO_REST_KEY}});
+    const res=ROUTE_PROXY?await fetch(ROUTE_PROXY.replace(/\/+$/,"")+"/?"+q.toString()):await fetch("https://dapi.kakao.com/v2/routing/walk?"+q.toString(),{headers:{Authorization:"KakaoAK "+KAKAO_REST_KEY}});
     let j=null;try{j=await res.json();}catch(_){}
     if(!res.ok){
       if(res.status===401||res.status===403)throw new Error("REST API 키 또는 카카오맵 사용 설정을 확인해 주세요 (오류 "+res.status+").");
       if(res.status===429||(j&&j.code===-10))throw new Error("오늘 무료 사용량을 모두 썼습니다. 내일 다시 시도하거나 카카오맵에서 열어 주세요.");
-      throw new Error("길찾기 요청이 실패했습니다 (오류 "+res.status+(j&&j.msg?": "+j.msg:"")+").");}
+      throw new Error("길찾기 요청이 실패했습니다 (오류 "+res.status+(j&&(j.msg||j.error||j.message)?": "+(j.msg||j.error||j.message):"")+").");}
     if(!j||j.status!=="OK"||!j.route)throw new Error(({SAME_POINT:"출발지와 도착지가 같습니다.",START_LINK_NOT_FOUND:"출발지 근처에서 걸을 수 있는 길을 찾지 못했습니다. 위치를 큰길 쪽으로 옮겨 보세요.",END_LINK_NOT_FOUND:"도착지 근처에서 걸을 수 있는 길을 찾지 못했습니다.",TOO_FAR_AWAY:"거리가 너무 멀어 도보 길찾기를 할 수 없습니다.",TOO_MANY_SEARCH_LINK:"경로가 너무 복잡해 찾지 못했습니다.",ROUTE_RESULT_NOT_FOUND:"경로를 찾지 못했습니다."})[j&&j.status]||"경로를 찾지 못했습니다.");
     const P=j.route.properties||{},pts=[],steps=[];
     (j.route.legs||[]).forEach(L=>(L.steps||[]).forEach(st=>{const sp=st.properties||{};if(sp.guidance)steps.push({g:sp.guidance,d:sp.distance||0});((st.path&&st.path.points)||[]).forEach(p=>pts.push(p));}));
     if(RT.o!==o)return;
     RT.res={dist:P.totalDistance||0,time:P.totalTime||0,landing:P.landingUrl||"",steps,pts,from,modeLabel:label};drawRoute();
-  }catch(e){if(RT.o!==o)return;RT.res=null;removeLines();RT.err=(e instanceof TypeError)?"길찾기 서버에 연결하지 못했습니다. 인터넷 연결을 확인하거나 카카오맵에서 열어 주세요.":e.message;}
+  }catch(e){if(RT.o!==o)return;RT.res=null;removeLines();RT.err=(e instanceof TypeError)?(ROUTE_PROXY?"중계 서버에 연결하지 못했습니다. 인터넷 연결이나 중계 서버 주소를 확인해 주세요.":"길찾기 서버에 연결하지 못했습니다. 중계 서버 설정이 필요합니다. 지금은 카카오맵에서 열어 주세요."):e.message;}
   RT.busy=false;if(S.sel===o)renderDetail(o,type);}
 
 // ---- 컨트롤 ----

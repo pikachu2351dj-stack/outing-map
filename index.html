@@ -120,6 +120,19 @@ header .right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .openNow .n{display:inline-block;min-width:3ch;text-align:left}
 .backNow.invis{visibility:hidden}
 .backNow{border:1px solid var(--line);background:var(--panel2);color:var(--fg);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
+.mk.grp{position:relative;width:28px;height:28px}
+.mk .cnt{position:absolute;top:-7px;right:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#fff;color:#111827;font:700 10.5px/17px var(--sans);text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.search{position:relative;padding:12px 12px 0}
+.search input{width:100%;padding:9px 34px 9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--fg);font:14px var(--sans)}
+.search input::-webkit-search-cancel-button{display:none}
+.search button{position:absolute;right:18px;top:17px;width:24px;height:24px;border:0;border-radius:50%;background:var(--line);color:var(--fg);font-size:15px;line-height:1;cursor:pointer}
+aside h2{padding-top:10px}
+.glist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.glist button{width:100%;text-align:left;display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:center;border:0;background:none;color:var(--fg);font:inherit;padding:7px 6px;border-radius:10px;cursor:pointer}
+.glist button:hover{background:var(--panel)}
+.glist .nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.glist .meta{display:block;color:var(--muted);font-size:12px}
+.glist .ic svg{width:64%;height:64%}
+.gback{border:0;background:none;color:var(--wifi);font:600 12.5px var(--sans);padding:0 0 8px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -155,7 +168,8 @@ header .right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
     <div class="zoom glass"><button id="zIn" aria-label="확대">+</button><button id="zOut" aria-label="축소">−</button><button id="zLoc" aria-label="GPS 위치 따라가기" aria-pressed="false" title="GPS 위치 따라가기">◎</button><button id="zFit" aria-label="전체 보기" title="전체 보기" style="font-size:13px">⤢</button></div>
   </div>
   <aside>
-    <h2>가까운 시설</h2>
+    <div class="search"><input type="search" id="q" placeholder="시설 이름·주소 검색 (예: 주안역, 도서관)" aria-label="시설 이름이나 주소로 검색" autocomplete="off"><button type="button" id="qClr" aria-label="검색어 지우기" hidden>×</button></div>
+    <h2 id="listTitle">가까운 시설</h2>
     <div class="ref"><span id="ref">기준: 인하공전 부근</span><div id="inR"></div></div>
     <ul id="list"></ul>
     <div id="detail"><p style="margin:0;color:var(--muted)">목록이나 지도에서 시설을 고르세요.</p></div>
@@ -174,7 +188,7 @@ const ROUTE_PROXY = "https://outing-route.pikachu2351dj.workers.dev";  // 도보
 
 (function(){
 const DATA=window.__DATA; const toilets=DATA.t, wifis=DATA.w, aeds=DATA.aed; DATA.s.concat(DATA.s2).forEach(x=>{if(!x.h)x.est=true;}); let shelters=DATA.s;
-const S={rad:250,meLabel:"인하공전 부근(예시)",wc:true,wifi:true,sh:true,aed:true,season:"winter",nowMode:true,hour:nowH(),me:{lat:37.4495,lng:126.6560},sel:null,selType:null};
+const S={q:"",grp:null,rad:250,meLabel:"인하공전 부근(예시)",wc:true,wifi:true,sh:true,aed:true,season:"winter",nowMode:true,hour:nowH(),me:{lat:37.4495,lng:126.6560},sel:null,selType:null};
 let RT={o:null,mode:"BROAD_FIRST",res:null,err:"",busy:false,lines:[]};
 const $=id=>document.getElementById(id);
 const ICON={
@@ -198,42 +212,69 @@ function showErr(html){const e=$("err");e.innerHTML='<div>'+html+'</div>';e.hidd
 // ---- 시간대 통계/그래프/목록 (지도 없이도 동작) ----
 function stats(){const nf=(p,t)=>p<t?p+"/"+t:String(t);$("sWc").textContent=nf(placed().length,toilets.length);$("sAed").textContent=placedA().length;$("sWifi").textContent=wifis.length;
   $("sSh").textContent=shelters.length;$("sOpen").innerHTML="화장실 <span class=\"n\">"+toilets.filter(t=>isOpen(t,S.hour)===true).length+"</span> · 쉼터 <span class=\"n\">"+shelters.filter(t=>isOpen(t,S.hour)===true).length+"</span>";$("hOut").textContent=hLabel()+(S.nowMode?" 지금":"");$("bBack").classList.toggle("invis",S.nowMode);$("bBack").tabIndex=S.nowMode?-1:0;$("hour").value=Math.floor(S.hour);}
-function items(){const out=[];if(S.wc)placed().forEach(t=>out.push({type:"wc",o:t}));if(S.wifi)wifis.forEach(w=>out.push({type:"wifi",o:w}));if(S.sh)shelters.forEach(x=>out.push({type:"sh",o:x}));if(S.aed)placedA().forEach(x=>out.push({type:"aed",o:x}));
-  out.forEach(i=>i.d=hav(S.me,i.o));return out.sort((a,b)=>a.d-b.d).slice(0,40);}
-function renderList(){countInR();const ul=$("list");ul.innerHTML="";
-  items().forEach(i=>{const li=document.createElement("li"),b=document.createElement("button");const col=i.type==="wc"?"#10B981":i.type==="sh"?"#F59E0B":i.type==="aed"?"#F43F5E":"#0EA5E9";let st="";
-    if(i.type==="wc"||i.type==="sh"){const o=isOpen(i.o,S.hour);st=o===true?'<span class="pill on">이용 가능</span>':o===false?'<span class="pill off">닫힘</span>':'';}
-    b.innerHTML=`<span class="ic" style="width:22px;height:22px;border-radius:${i.type==="sh"?"6px":"50%"};background:${col};display:inline-flex;align-items:center;justify-content:center">${ICON[i.type]}</span><span style="min-width:0"><span class="nm">${esc(i.o.n)}${st}</span><span class="meta">${i.type==="aed"?"AED · "+esc(i.o.k)+" · "+i.o.u.length+"대":i.type==="wc"?"화장실 · "+esc(i.o.k):i.type==="sh"?(S.season==="summer"?"무더위쉼터 · ":"한파쉼터 · ")+esc(i.o.k):"와이파이 · "+esc(i.o.c)}</span></span><span class="dist">${fmtD(i.d)}</span>`;
-    if(S.sel===i.o)b.classList.add("sel");b.onclick=()=>{select(i.o,i.type);if(innerWidth<=860)$("mapbox").scrollIntoView({behavior:"smooth",block:"start"});};li.appendChild(b);ul.appendChild(li);});
-  if(!ul.children.length)ul.innerHTML='<li style="padding:12px;color:var(--muted)">표시할 시설 종류를 하나 이상 켜세요.</li>';}
+
+const TCOL={wc:"#10B981",sh:"#F59E0B",aed:"#F43F5E",wifi:"#0EA5E9"},TOGID={wc:"tWc",wifi:"tWifi",sh:"tSh",aed:"tAed"};
+function iconBadge(type){return `<span class="ic" style="width:22px;height:22px;border-radius:${type==="sh"?"6px":"50%"};background:${TCOL[type]};display:inline-flex;align-items:center;justify-content:center;flex:none">${ICON[type]}</span>`;}
+function typeLine(it){const o=it.o;return it.type==="aed"?"AED · "+esc(o.k)+" · "+o.u.length+"대":it.type==="wc"?"화장실 · "+esc(o.k):it.type==="sh"?(S.season==="summer"?"무더위쉼터 · ":"한파쉼터 · ")+esc(o.k):"와이파이 · "+esc(o.c);}
+function openPill(it){if(it.type!=="wc"&&it.type!=="sh")return"";const v=isOpen(it.o,S.hour);return v===true?'<span class="pill on">이용 가능</span>':v===false?'<span class="pill off">닫힘</span>':"";}
+const norm=x=>String(x||"").replace(/\s+/g,"").toLowerCase();
+let listTotal=0;
+function items(){const out=[],q=norm(S.q);
+  const add=(arr,type)=>arr.forEach(o=>{if(o.lat==null)return;if(q&&!(norm(o.n).includes(q)||norm(o.a).includes(q)||norm(o.d).includes(q)))return;out.push({type,o});});
+  if(q){add(toilets,"wc");add(wifis,"wifi");add(shelters,"sh");add(aeds,"aed");}
+  else{if(S.wc)add(toilets,"wc");if(S.wifi)add(wifis,"wifi");if(S.sh)add(shelters,"sh");if(S.aed)add(aeds,"aed");}
+  out.forEach(i=>i.d=hav(S.me,i.o));listTotal=out.length;return out.sort((a,b)=>a.d-b.d).slice(0,q?60:40);}
+function renderList(){countInR();const ul=$("list");ul.innerHTML="";const its=items();
+  $("listTitle").textContent=S.q?"검색 결과 "+listTotal+"곳":"가까운 시설";
+  its.forEach(i=>{const li=document.createElement("li"),b=document.createElement("button");
+    b.innerHTML=`${iconBadge(i.type)}<span style="min-width:0"><span class="nm">${esc(i.o.n)}${openPill(i)}</span><span class="meta">${typeLine(i)}</span></span><span class="dist">${fmtD(i.d)}</span>`;
+    if(S.sel===i.o)b.classList.add("sel");
+    b.onclick=()=>{if(!S[i.type]){S[i.type]=true;$(TOGID[i.type]).setAttribute("aria-pressed",true);if(map)drawMarkers();}
+      select(i.o,i.type,false,true);if(innerWidth<=860)$("mapbox").scrollIntoView({behavior:"smooth",block:"start"});};
+    li.appendChild(b);ul.appendChild(li);});
+  if(!ul.children.length)ul.innerHTML='<li style="padding:12px;color:var(--muted)">'+(S.q?"'"+esc(S.q)+"'에 맞는 시설이 없어요. 이름이나 주소 일부로 다시 검색해 보세요.":"표시할 시설 종류를 하나 이상 켜세요.")+'</li>';}
 function detailHtml(o,type){const d=hav(S.me,o);
   if(type==="aed"){const NOTE={"아파트":"단지 안(경비실·관리사무소 등)에 있어 주로 주민이 이용합니다.","학교":"교내에 있어 시간에 따라 출입이 제한될 수 있습니다.","건설현장":"공사 현장 안에 있어 일반인은 출입하기 어렵습니다.","의료기관":"병원 운영시간에 이용할 수 있습니다.","공공기관":"기관 운영시간(보통 평일 낮)에 이용할 수 있습니다.","교통·체육·상업시설":"시설 운영시간에 이용할 수 있습니다."};
-    return `<h3 style="color:var(--aed)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>거리</dt><dd>${fmtD(d)} (직선)</dd><dt>대수</dt><dd>${o.u.length}대</dd><dt>설치 위치</dt><dd>${o.u.map(esc).join("<br>")}</dd><dt>구분</dt><dd>${esc(o.k)}</dd><dt>이용 안내</dt><dd>${NOTE[o.k]||"건물 출입이 가능한 시간에 이용할 수 있습니다."}</dd><dt>연락처</dt><dd>${esc(o.tel||"-")}</dd><dt>사용 시간</dt><dd>데이터 없음 (건물 출입 시간에 따름)</dd></dl>`;}
+    return `<h3 style="color:var(--aed)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>대수</dt><dd>${o.u.length}대</dd><dt>설치 위치</dt><dd>${o.u.map(esc).join("<br>")}</dd><dt>구분</dt><dd>${esc(o.k)}</dd><dt>이용 안내</dt><dd>${NOTE[o.k]||"건물 출입이 가능한 시간에 이용할 수 있습니다."}</dd><dt>연락처</dt><dd>${esc(o.tel||"-")}</dd><dt>사용 시간</dt><dd>데이터 없음 (건물 출입 시간에 따름)</dd></dl>`;}
   if(type==="sh"){const op=isOpen(o,S.hour);
-    return `<h3 style="color:var(--sh)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>거리</dt><dd>${fmtD(d)} (직선)</dd><dt>평일 운영</dt><dd>${o.od?esc(o.od):"운영시간 미등록 (09~18시로 가정)"} ${op===true?'<span class="pill on">'+hLabel()+' 이용 가능</span>':op===false?'<span class="pill off">'+hLabel()+' 닫힘</span>':''}</dd><dt>수용 인원</dt><dd>${o.cap?o.cap+"명":"-"}</dd><dt>구분</dt><dd>${esc(o.k)}</dd>${S.season==="summer"?`<dt>냉방기</dt><dd>${o.ac?"있음":"정보 없음"}</dd>`:""}${o.rm?`<dt>비고</dt><dd>${esc(o.rm)}</dd>`:""}</dl>`;}
+    return `<h3 style="color:var(--sh)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>평일 운영</dt><dd>${o.od?esc(o.od):"운영시간 미등록 (09~18시로 가정)"} ${op===true?'<span class="pill on">'+hLabel()+' 이용 가능</span>':op===false?'<span class="pill off">'+hLabel()+' 닫힘</span>':''}</dd><dt>수용 인원</dt><dd>${o.cap?o.cap+"명":"-"}</dd><dt>구분</dt><dd>${esc(o.k)}</dd>${S.season==="summer"?`<dt>냉방기</dt><dd>${o.ac?"있음":"정보 없음"}</dd>`:""}${o.rm?`<dt>비고</dt><dd>${esc(o.rm)}</dd>`:""}</dl>`;}
   if(type==="wc"){const op=isOpen(o,S.hour),yn=v=>v?"있음":"없음";
-    return `<h3 style="color:var(--wc)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>거리</dt><dd>${fmtD(d)} (직선)</dd><dt>개방</dt><dd>${esc(o.o)}${o.od?" · "+esc(o.od):""} ${op===true?'<span class="pill on">'+hLabel()+' 이용 가능</span>':op===false?'<span class="pill off">'+hLabel()+' 닫힘</span>':''}</dd><dt>장애인용</dt><dd>${yn(o.dis)}</dd><dt>기저귀대</dt><dd>${yn(o.dia)}</dd><dt>비상벨</dt><dd>${yn(o.bell)}</dd><dt>구분</dt><dd>${esc(o.k)}</dd></dl>`;}
-  return `<h3 style="color:var(--wifi)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>거리</dt><dd>${fmtD(d)} (직선)</dd><dt>위치</dt><dd>${esc(o.d||"-")}</dd><dt>시설</dt><dd>${esc(o.c)}</dd><dt>SSID</dt><dd>${esc(o.ssid)}</dd><dt>통신사</dt><dd>${esc(o.p)}</dd></dl>`;}
+    return `<h3 style="color:var(--wc)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>개방</dt><dd>${esc(o.o)}${o.od?" · "+esc(o.od):""} ${op===true?'<span class="pill on">'+hLabel()+' 이용 가능</span>':op===false?'<span class="pill off">'+hLabel()+' 닫힘</span>':''}</dd><dt>장애인용</dt><dd>${yn(o.dis)}</dd><dt>기저귀대</dt><dd>${yn(o.dia)}</dd><dt>비상벨</dt><dd>${yn(o.bell)}</dd><dt>구분</dt><dd>${esc(o.k)}</dd></dl>`;}
+  return `<h3 style="color:var(--wifi)">${esc(o.n)}</h3><div style="color:var(--muted)">${esc(o.a)}</div><dl><dt>위치</dt><dd>${esc(o.d||"-")}</dd><dt>시설</dt><dd>${esc(o.c)}</dd><dt>SSID</dt><dd>${esc(o.ssid)}</dd><dt>통신사</dt><dd>${esc(o.p)}</dd></dl>`;}
 
 // ---- 지도 (카카오) ----
 let map=null,K=null,meMk=null,meCirc=null,pop=null,mks=[];
-function select(o,type,quiet){if(RT.o&&RT.o!==o)clearRoute();S.sel=o;S.selType=type;renderDetail(o,type);
+function select(o,type,quiet,pan){if(RT.o&&RT.o!==o)clearRoute();if(S.grp&&!S.grp.items.some(it=>it.o===o))S.grp=null;S.sel=o;S.selType=type;renderDetail(o,type);
   if(map){refreshMarks();if(!quiet){const p=new K.LatLng(o.lat,o.lng);
     if(pop)pop.setMap(null);const d=hav(S.me,o);
     pop=new K.CustomOverlay({position:p,yAnchor:0,xAnchor:0,zIndex:10,content:`<div class="pop"><b style="color:${type==="wc"?"var(--wc)":type==="sh"?"var(--sh)":type==="aed"?"var(--aed)":"var(--wifi)"}">${esc(o.n)}</b><br>${fmtD(d)} · ${type==="aed"?"AED "+o.u.length+"대 · "+esc(o.u[0]):type==="wc"?esc(o.o)+" "+esc(o.od):type==="sh"?(o.od?"평일 "+esc(o.od):"운영시간 미등록 · 09~18시 가정"):esc(o.d||o.c)}</div>`});
-    pop.setMap(map);if(!map.getBounds().contain(p))map.panTo(p);}}
+    pop.setMap(map);if(pan||!map.getBounds().contain(p))map.panTo(p);}}
   renderList();}
 let elList=[];
-// 시간·선택이 바뀔 때는 아이콘을 새로 만들지 않고 색(닫힘)과 선택 표시만 바꿈
-function refreshMarks(){elList.forEach(({o,el,type})=>{if(type==="wc"||type==="sh")el.classList.toggle("off",isOpen(o,S.hour)===false);el.classList.toggle("sel",S.sel===o);});}
+const PRI={aed:4,wc:3,sh:2,wifi:1};
+// 8m 안에 있는 시설은 아이콘 하나로 묶고 개수를 표시
+function visibleItems(){const v=[];if(S.wifi)wifis.forEach(o=>v.push({o,type:"wifi"}));if(S.sh)shelters.forEach(o=>v.push({o,type:"sh"}));
+  if(S.wc)placed().forEach(o=>v.push({o,type:"wc"}));if(S.aed)placedA().forEach(o=>v.push({o,type:"aed"}));return v;}
+function makeGroups(v){const G=[],cell=new Map(),R=8,dl=R/111320,dn=R/(111320*Math.cos(37.45*Math.PI/180));
+  v.forEach(it=>{const cx=Math.floor(it.o.lat/dl),cy=Math.floor(it.o.lng/dn);let g=null;
+    for(let a=-1;a<=1&&!g;a++)for(let b=-1;b<=1&&!g;b++){const arr=cell.get((cx+a)+","+(cy+b));if(arr)g=arr.find(gr=>hav(gr.c,it.o)<=R)||null;}
+    if(g)g.items.push(it);else{g={c:{lat:it.o.lat,lng:it.o.lng},items:[it]};G.push(g);const k=cx+","+cy;if(!cell.has(k))cell.set(k,[]);cell.get(k).push(g);}});
+  G.forEach(g=>g.items.sort((a,b)=>PRI[b.type]-PRI[a.type]));return G;}
+function grpOff(g){return g.items.every(it=>(it.type==="wc"||it.type==="sh")&&isOpen(it.o,S.hour)===false);}
+function refreshMarks(){elList.forEach(e=>{if(e.g){e.el.classList.toggle("off",grpOff(e.g));e.el.classList.toggle("sel",e.g.items.some(it=>it.o===S.sel)||S.grp===e.g);}
+  else{if(e.type==="wc"||e.type==="sh")e.el.classList.toggle("off",isOpen(e.o,S.hour)===false);e.el.classList.toggle("sel",S.sel===e.o);}});}
 function drawMarkers(){mks.forEach(m=>m.setMap(null));mks=[];elList=[];
-  const add=(o,cls,type)=>{const el=document.createElement("div");el.className="mk "+cls+(S.sel===o?" sel":"");el.title=o.n;el.innerHTML=ICON[type];elList.push({o,el,type});
-    el.addEventListener("click",ev=>{ev.stopPropagation();select(o,type);});
-    const ov=new K.CustomOverlay({position:new K.LatLng(o.lat,o.lng),content:el,xAnchor:0,yAnchor:0,zIndex:type==="aed"?5:type==="wc"?4:type==="sh"?3:2,clickable:true});ov.setMap(map);mks.push(ov);};
-  if(S.wifi)wifis.forEach(w=>add(w,"wifi","wifi"));
-  if(S.sh)shelters.forEach(t=>add(t,"sh"+(t.est?" est":"")+(isOpen(t,S.hour)===false?" off":""),"sh"));
-  if(S.wc)placed().forEach(t=>add(t,"wc"+(isOpen(t,S.hour)===false?" off":""),"wc"));
-  if(S.aed)placedA().forEach(t=>add(t,"aed","aed"));}
+  makeGroups(visibleItems()).forEach(g=>{const top=g.items[0],o=top.o,type=top.type,el=document.createElement("div");
+    if(g.items.length===1){el.className="mk "+type+(type==="sh"&&o.est?" est":"");el.title=o.n;el.innerHTML=ICON[type];
+      el.addEventListener("click",ev=>{ev.stopPropagation();select(o,type);});elList.push({o,el,type});}
+    else{el.className="mk "+type+" grp";el.title=g.items.map(it=>it.o.n).join(", ");el.innerHTML=ICON[type]+'<span class="cnt">'+g.items.length+'</span>';
+      el.addEventListener("click",ev=>{ev.stopPropagation();showGroup(g);});elList.push({g,el});}
+    const ov=new K.CustomOverlay({position:new K.LatLng(g.c.lat,g.c.lng),content:el,xAnchor:0,yAnchor:0,zIndex:g.items.length>1?6:PRI[type]+1,clickable:true});ov.setMap(map);mks.push(ov);});
+  refreshMarks();}
+function showGroup(g){if(RT.o)clearRoute();S.sel=null;S.selType=null;S.grp=g;if(pop)pop.setMap(null);refreshMarks();renderList();
+  const d=$("detail");
+  d.innerHTML=`<h3>이 위치의 시설 ${g.items.length}곳</h3><ul class="glist">${g.items.map((it,i)=>`<li><button type="button" data-i="${i}">${iconBadge(it.type)}<span style="min-width:0"><span class="nm">${esc(it.o.n)}${openPill(it)}</span><span class="meta">${typeLine(it)}</span></span></button></li>`).join("")}</ul>`;
+  d.querySelectorAll(".glist button").forEach(b=>b.onclick=()=>{const it=g.items[+b.dataset.i];select(it.o,it.type,true);});d.scrollTop=0;}
 function setMe(lat,lng,label){S.me={lat,lng};
   if(map){const p=new K.LatLng(lat,lng);meMk.setPosition(p);meCirc.setPosition(p);}
   S.meLabel=label;$("ref").textContent=refText();renderList();if(S.sel)select(S.sel,S.selType,true);}
@@ -258,11 +299,11 @@ function routeHtml(o){const same=RT.o===o;const modes=[["BROAD_FIRST","큰길 �
   <div class="rbtns"><button type="button" class="rbtn" id="bRoute"${RT.busy&&same?" disabled":""}>${RT.busy&&same?"찾는 중…":same&&RT.res?"다시 찾기":"도보 길찾기"}</button>${same&&RT.res?'<button type="button" class="rbtn ghost" id="bRClear">경로 지우기</button>':""}<a class="rlink" target="_blank" rel="noopener" href="${esc(same&&RT.res&&RT.res.landing?RT.res.landing:kakaoLink(o))}">카카오맵에서 열기 ↗</a></div>`;
   if(same&&RT.err)h+=`<p class="rerr">${esc(RT.err)}</p>`;
   if(same&&RT.res){const r=RT.res,st=hav(r.from,o);
-    h+=`<div class="rsum"><b>${fmtD(r.dist)}</b> · 걸어서 약 ${Math.max(1,Math.round(r.time/60))}분<br><span>직선거리 ${fmtD(st)}${st>0?" · 실제 거리가 "+(r.dist/st).toFixed(1)+"배":""} · ${esc(r.modeLabel)}</span></div>`;
+    h+=`<div class="rsum"><b>${fmtD(r.dist)}</b> · 걸어서 약 ${Math.max(1,Math.round(r.time/60))}분<br><span>${esc(r.modeLabel)}</span></div>`;
     if(r.steps.length)h+=`<ol class="rsteps">${r.steps.map(s=>`<li>${esc(s.g)}${s.d?` <span>${fmtD(s.d)}</span>`:""}</li>`).join("")}</ol>`;}
   return h+"</div>";}
-function renderDetail(o,type){$("detail").innerHTML=detailHtml(o,type)+(o.lat!=null?routeHtml(o):"");
-  const d=$("detail");
+function renderDetail(o,type){const inG=S.grp&&S.grp.items.some(it=>it.o===o);$("detail").innerHTML=(inG?`<button type="button" class="gback" id="gBack">← 이 위치 시설 ${S.grp.items.length}곳</button>`:"")+detailHtml(o,type)+(o.lat!=null?routeHtml(o):"");
+  const d=$("detail");const gb=$("gBack");if(gb)gb.onclick=()=>showGroup(S.grp);
   d.querySelectorAll(".rmode button").forEach(b=>b.onclick=()=>{RT.mode=b.dataset.m;if(RT.o===o&&RT.res)fetchRoute(o,type);else renderDetail(o,type);});
   const br=$("bRoute");if(br)br.onclick=()=>fetchRoute(o,type);
   const bc=$("bRClear");if(bc)bc.onclick=()=>{clearRoute();renderDetail(o,type);};}
@@ -294,17 +335,26 @@ async function fetchRoute(o,type){
   }catch(e){if(RT.o!==o)return;RT.res=null;removeLines();RT.err=(e instanceof TypeError)?(ROUTE_PROXY?"중계 서버에 연결하지 못했습니다. 인터넷 연결이나 중계 서버 주소를 확인해 주세요.":"길찾기 서버에 연결하지 못했습니다. 중계 서버 설정이 필요합니다. 지금은 카카오맵에서 열어 주세요."):e.message;}
   RT.busy=false;if(S.sel===o)renderDetail(o,type);}
 
+// ---- 검색 ----
+let qTimer=null;
+$("q").addEventListener("input",e=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{S.q=e.target.value.trim();$("qClr").hidden=!S.q;renderList();$("list").scrollTop=0;},120);});
+$("q").addEventListener("keydown",e=>{if(e.key==="Escape"){$("q").value="";S.q="";$("qClr").hidden=true;renderList();}
+  if(e.key==="Enter"){const b=$("list").querySelector("li button");if(b)b.click();}});
+$("qClr").onclick=()=>{$("q").value="";S.q="";$("qClr").hidden=true;renderList();$("q").focus();};
+
 // ---- 컨트롤 ----
 let hourPending=false;
 function setHour(h){S.nowMode=false;S.hour=h;if(hourPending)return;hourPending=true;
   requestAnimationFrame(()=>{hourPending=false;stats();refreshMarks();renderList();if(S.sel)select(S.sel,S.selType,true);});}
-function tog(btn,key){btn.onclick=()=>{S[key]=!S[key];btn.setAttribute("aria-pressed",S[key]);if(map)drawMarkers();renderList();};}
+function tog(btn,key){btn.onclick=()=>{S[key]=!S[key];if(S.grp){S.grp=null;if(!S.sel)$("detail").innerHTML='<p style="margin:0;color:var(--muted)">목록이나 지도에서 시설을 고르세요.</p>';}btn.setAttribute("aria-pressed",S[key]);if(map)drawMarkers();renderList();};}
 tog($("tWc"),"wc");tog($("tWifi"),"wifi");tog($("tSh"),"sh");tog($("tAed"),"aed");
-function setSeason(se){S.season=se;shelters=se==="summer"?DATA.s2:DATA.s;const nm=se==="summer"?"무더위쉼터":"한파쉼터";
+function setSeason(se){S.season=se;if(S.grp){S.grp=null;if(!S.sel)$("detail").innerHTML='<p style="margin:0;color:var(--muted)">목록이나 지도에서 시설을 고르세요.</p>';}shelters=se==="summer"?DATA.s2:DATA.s;const nm=se==="summer"?"무더위쉼터":"한파쉼터";
   ["shLbl"].forEach(id=>$(id).textContent=nm);$("bWin").setAttribute("aria-pressed",se==="winter");$("bSum").setAttribute("aria-pressed",se==="summer");
   if(S.selType==="sh"){clearRoute();S.sel=null;$("detail").innerHTML='<p style="margin:0;color:var(--muted)">목록이나 지도에서 시설을 고르세요.</p>';if(pop)pop.setMap(null);}
   stats();if(map)drawMarkers();renderList();}
 $("bWin").onclick=()=>setSeason("winter");$("bSum").onclick=()=>setSeason("summer");
+// 5~9월은 무더위쉼터, 나머지는 한파쉼터로 시작
+{const mo=new Date().getMonth()+1;setSeason(mo>=5&&mo<=9?"summer":"winter");}
 $("hour").oninput=e=>setHour(+e.target.value);function goNow(){S.nowMode=true;S.hour=nowH();stats();refreshMarks();renderList();if(S.sel)select(S.sel,S.selType,true);}
 $("bBack").onclick=goNow;
 // '지금' 모드일 때 1분마다 시각을 갱신하고, 열림·닫힘이 바뀐 시설이 있을 때만 지도와 목록을 다시 그림

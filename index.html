@@ -115,6 +115,10 @@ aside .ref{padding:0 16px 12px;color:var(--muted);font-size:12px;border-bottom:1
 :root[data-theme="light"] .rsum b{color:#9333EA}
 .themeSeg button{display:inline-flex;align-items:center;gap:4px}
 header .right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+/* 시간을 움직여도 슬라이더 위치가 흔들리지 않도록 오른쪽 글자 폭을 고정 */
+.time output{min-width:6.2em}
+.openNow .n{display:inline-block;min-width:3ch;text-align:left}
+.backNow.invis{visibility:hidden}
 .backNow{border:1px solid var(--line);background:var(--panel2);color:var(--fg);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
 </style>
 </head>
@@ -138,7 +142,7 @@ header .right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   <div class="time">
         <input type="range" id="hour" min="0" max="23" step="1" value="14" aria-label="시각 선택">
     <output id="hOut">14:00</output>
-    <button type="button" class="backNow" id="bBack" hidden>↺ 지금으로</button>
+    <button type="button" class="backNow invis" id="bBack" tabindex="-1">↺ 지금으로</button>
     <span class="openNow">열린 곳 <b id="sOpen">–</b></span>
   </div>
 </div>
@@ -193,7 +197,7 @@ function showErr(html){const e=$("err");e.innerHTML='<div>'+html+'</div>';e.hidd
 
 // ---- 시간대 통계/그래프/목록 (지도 없이도 동작) ----
 function stats(){const nf=(p,t)=>p<t?p+"/"+t:String(t);$("sWc").textContent=nf(placed().length,toilets.length);$("sAed").textContent=placedA().length;$("sWifi").textContent=wifis.length;
-  $("sSh").textContent=shelters.length;$("sOpen").textContent="화장실 "+toilets.filter(t=>isOpen(t,S.hour)===true).length+" · 쉼터 "+shelters.filter(t=>isOpen(t,S.hour)===true).length;$("hOut").textContent=hLabel()+(S.nowMode?" 지금":"");$("bBack").hidden=S.nowMode;$("hour").value=Math.floor(S.hour);}
+  $("sSh").textContent=shelters.length;$("sOpen").innerHTML="화장실 <span class=\"n\">"+toilets.filter(t=>isOpen(t,S.hour)===true).length+"</span> · 쉼터 <span class=\"n\">"+shelters.filter(t=>isOpen(t,S.hour)===true).length+"</span>";$("hOut").textContent=hLabel()+(S.nowMode?" 지금":"");$("bBack").classList.toggle("invis",S.nowMode);$("bBack").tabIndex=S.nowMode?-1:0;$("hour").value=Math.floor(S.hour);}
 function items(){const out=[];if(S.wc)placed().forEach(t=>out.push({type:"wc",o:t}));if(S.wifi)wifis.forEach(w=>out.push({type:"wifi",o:w}));if(S.sh)shelters.forEach(x=>out.push({type:"sh",o:x}));if(S.aed)placedA().forEach(x=>out.push({type:"aed",o:x}));
   out.forEach(i=>i.d=hav(S.me,i.o));return out.sort((a,b)=>a.d-b.d).slice(0,40);}
 function renderList(){countInR();const ul=$("list");ul.innerHTML="";
